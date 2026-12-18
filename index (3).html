@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WindGuard AI – MVP A v0.6</title>
+<style>
+:root{--bg:#071321;--panel:#102137;--panel2:#172b42;--line:#29465f;--txt:#eaf4ff;--muted:#91a9bf;--cyan:#48d9ed;--green:#49d69a;--amber:#ffc45b;--red:#ff647c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 Inter,Segoe UI,Arial,sans-serif}
+header{height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:#0a1929;border-bottom:1px solid var(--line)}
+.brand{font-size:19px;font-weight:850;letter-spacing:.7px}.brand em{font-style:normal;color:var(--cyan)}.sub{font-size:10px;color:var(--muted);letter-spacing:1.1px}
+main{height:calc(100vh - 64px);padding:12px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px}
+.workspace{min-width:0;display:flex;flex-direction:column;gap:9px}.toolbar{display:flex;gap:7px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px}
+button,select{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-weight:650;cursor:pointer}button:hover,select:hover{border-color:var(--cyan)}button.primary{background:#087c90;border-color:#159eb1}button.active{outline:2px solid var(--cyan)}button.danger{color:#ff9eaa;border-color:#874052}
+#viewport{position:relative;flex:1;min-height:430px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#18394c}
+canvas{display:block;width:100%;height:100%}.hud{position:absolute;top:12px;left:12px;background:#071321dc;border:1px solid #36536b;border-radius:8px;padding:9px 12px;pointer-events:none;font-size:12px;backdrop-filter:blur(8px)}.hud.right{left:auto;right:12px;text-align:right}.hud b{letter-spacing:.5px}.hint{position:absolute;bottom:12px;left:12px;right:12px;max-width:700px;background:#071321dc;border:1px solid #36536b;padding:8px 11px;border-radius:7px;color:#d5e8f7;font-size:12px;pointer-events:none}
+.sidebar{overflow:auto;display:flex;flex-direction:column;gap:9px;padding-right:2px}.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}.card h3{margin:0 0 9px;font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:#b9cee0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:7px}.stat{background:var(--panel2);border-radius:7px;padding:8px}.stat small{display:block;color:var(--muted);font-size:10px}.stat b{font-size:19px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:7px 0}.row label,.muted{color:var(--muted)}input[type=range]{width:115px;accent-color:var(--cyan)}input[type=checkbox]{accent-color:var(--cyan)}
+.pill{font-size:10px;padding:3px 7px;border-radius:20px;background:#253c53;color:#cde0ef}.ok{color:var(--green)}.warn{color:var(--amber)}.risk{color:var(--red)}.small{font-size:10px;color:var(--muted)}
+.asset{display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid #223b52;gap:8px}.asset:last-child{border:0}.asset button{padding:5px 8px;font-size:11px}
+.log{max-height:120px;overflow:auto;font-size:11px}.log div{padding:5px 0;border-bottom:1px solid #22394d}
+#records{font-size:11px;max-height:100px;overflow:auto;color:#c7d9e8}.record{padding:5px 0;border-bottom:1px solid #22394d}
+footer{text-align:center;color:var(--muted);font-size:10px;padding:4px}
+@media(max-width:1000px){main{grid-template-columns:1fr;height:auto}.workspace{height:75vh}.sidebar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}}
+@media(max-width:650px){header{padding:0 10px}.sub{display:none}main{padding:7px}.workspace{height:72vh}.sidebar{display:flex}.toolbar button,.toolbar select{font-size:11px;padding:7px}}
+</style>
+</head>
+<body>
+<header><div><div class="brand">WINDGUARD <em>AI</em></div><div class="sub">A3D DIGITAL TWIN · 3D ENVIRONMENT EDITION</div></div><span class="pill">VERSION A · MVP v0.6 / SIMULATION</span></header>
+<main>
+<section class="workspace">
+ <div class="toolbar">
+  <select id="mapMode"><option value="onshore">ONSHORE · ĐẤT LIỀN</option><option value="offshore">OFFSHORE · BIỂN VIỆT NAM</option></select>
+  <button id="routeMode" class="primary">＋ Chọn tuyến drone</button>
+  <button id="viewMode">Góc nhìn: Thứ ba</button>
+  <button id="scan">◎ Quét mục tiêu</button>
+  <button id="autoScan" class="primary">▶ Bắt đầu quét tự động</button>
+  <button id="auto">Tự động: Tắt</button>
+  <button id="reset">↻ Đặt lại cảnh</button>
+ </div>
+ <div id="viewport">
+  <div class="hud"><b id="sceneTitle">WINDGUARD / ONSHORE</b><br><span id="sceneSubtitle">Trang trại điện gió trên đất liền</span><br><span class="small">Kéo: xoay · Cuộn: zoom · Click: chọn đối tượng</span></div>
+  <div class="hud right"><b id="droneHud">DRONE · CHẠM ĐẤT</b><br><span id="weatherHud">Gió 8 m/s · Trời quang</span><br><span class="small" id="gpsHud">GPS mô phỏng · 10.80°N, 106.65°E</span></div>
+  <div class="hint" id="hint">Chọn một đối tượng để xem thông tin. Chọn “Chọn tuyến drone”, click điểm đầu rồi click điểm cuối trên mặt đất.</div>
+ </div>
+ <footer>Mô phỏng 3D trên trình duyệt · Tự động hóa và nhận diện lỗi theo kịch bản mô phỏng, không kết nối drone vật lý/camera AI thật.</footer>
+</section>
+<aside class="sidebar">
+ <div class="card"><h3>Trung tâm điều hành</h3><div class="grid2">
+  <div class="stat"><small>Tuabin gió</small><b>03</b></div><div class="stat"><small>Drone</small><b>01</b></div>
+  <div class="stat"><small>Nhân viên</small><b>03</b></div><div class="stat"><small>Cảnh báo giả lập</small><b id="alerts">03</b></div>
+ </div></div>
+ <div class="card"><h3>Đối tượng được chọn</h3><div id="selection"><b>Chưa chọn</b><div class="small">Click tuabin, nhân viên hoặc drone trong thế giới 3D.</div></div></div>
+ <div class="card"><h3>Nhập dữ liệu kiểm tra</h3>
+  <label for="targetSelect">Chọn đối tượng cần ghi nhận</label>
+  <select id="targetSelect" style="width:100%;margin:6px 0 10px">
+   <option value="">-- Chọn cánh tuabin hoặc nhân viên --</option>
+  </select>
+  <label for="conditionInput">Tình trạng</label>
+  <select id="conditionInput" style="width:100%;margin:5px 0 9px">
+   <option value="Bình thường">Bình thường</option><option value="Có dấu hiệu bất thường" selected>Có dấu hiệu bất thường</option><option value="Hư hỏng">Hư hỏng</option><option value="Nguy hiểm">Nguy hiểm</option><option value="Cần cứu trợ">Cần cứu trợ</option>
+  </select>
+  <label for="incidentInput">Sự cố / hiện tượng</label>
+  <select id="incidentInput" style="width:100%;margin:5px 0 9px">
+   <option value="Chưa phát hiện">Chưa phát hiện</option><option value="Nứt / gãy cánh quạt">Nứt / gãy cánh quạt</option><option value="Cháy / khói">Cháy / khói</option><option value="Rung lắc bất thường">Rung lắc bất thường</option><option value="Người lao động gặp nguy hiểm">Người lao động gặp nguy hiểm</option><option value="Người lao động cần cứu trợ">Người lao động cần cứu trợ</option><option value="Sự cố khác">Sự cố khác</option>
+  </select>
+  <label for="severityInput">Mức độ</label>
+  <select id="severityInput" style="width:100%;margin:5px 0 9px">
+   <option value="Thấp">Thấp</option><option value="Trung bình" selected>Trung bình</option><option value="Cao">Cao</option><option value="Nghiêm trọng">Nghiêm trọng</option><option value="Khẩn cấp">Khẩn cấp</option>
+  </select>
+  <label for="notesInput">Mô tả / ghi chú</label>
+  <textarea id="notesInput" rows="3" placeholder="Nhập mô tả chi tiết tình trạng, vị trí, biện pháp đề xuất..." style="width:100%;margin:5px 0 9px;resize:vertical"></textarea>
+  <button id="saveInspection" class="primary" style="width:100%">＋ Ghi nhận dữ liệu đầu vào</button>
+  <div class="small" style="margin-top:6px">Chế độ thủ công: nhập dữ liệu cho đối tượng đã chọn. Chế độ tự động: drone tự quét toàn bộ cánh quạt và nhân viên, tự ghi nhận và xuất JSON.</div>
+ </div>
+ <div class="card"><h3>Pin & thời gian hoạt động</h3>
+  <div class="grid2"><div class="stat"><small>Dung lượng pin</small><b id="batteryVal">100%</b></div><div class="stat"><small>Thời gian còn lại</small><b id="runtimeVal">25:00</b></div></div>
+  <div style="height:7px;background:#253c53;border-radius:8px;margin-top:8px;overflow:hidden"><div id="batteryBar" style="height:100%;width:100%;background:#49d69a"></div></div>
+  <div class="small" style="margin-top:6px">Pin và thời gian là thông số mô phỏng, tự giảm khi drone bay.</div>
+ </div>
+ <div class="card"><h3>Điều khiển drone</h3>
+  <div class="row"><span>Trạng thái</span><b id="droneState" class="warn">Chạm đất</b></div>
+  <div class="row"><label for="speed">Tốc độ mô phỏng</label><input id="speed" type="range" min="1" max="10" value="4"><b id="speedVal">4</b></div>
+  <div class="grid2"><button id="takeoff">Cất cánh</button><button id="pause">Dừng / Tiếp tục</button><button id="land">Hạ cánh</button><button id="home">Về điểm đầu</button></div>
+  <div class="small" id="routeInfo" style="margin-top:8px">Tuyến bay: chưa thiết lập.</div>
+ </div>
+ <div class="card"><h3>Môi trường & thời tiết</h3>
+  <div class="row"><label for="wind">Tốc độ gió</label><input id="wind" type="range" min="0" max="30" value="8"><b id="windVal">8 m/s</b></div>
+  <div class="row"><label for="windDir">Hướng gió</label><input id="windDir" type="range" min="0" max="359" value="250"><b id="windDirVal">250°</b></div>
+  <div class="row"><label for="rain">Mưa 3D</label><input id="rain" type="checkbox"></div>
+  <div class="row"><label for="storm">Bão / chớp</label><input id="storm" type="checkbox"></div>
+  <div class="row"><label for="fog">Sương mù</label><input id="fog" type="checkbox"></div>
+  <div class="row"><label for="night">Chế độ ban đêm</label><input id="night" type="checkbox"></div>
+ </div>
+ <div class="card"><h3>Tuabin & tình trạng</h3>
+  <div class="asset"><span>WT-1 · Nứt cánh</span><span class="pill warn">Cao</span></div>
+  <div class="asset"><span>WT-2 · Cháy đỉnh nacelle</span><span class="pill risk">Nghiêm trọng</span></div>
+  <div class="asset"><span>WT-3 · Rung bất thường</span><span class="pill warn">Theo dõi</span></div>
+  <div class="small">Ba lỗi là tình huống giả lập; chưa phải kết quả phân tích AI từ camera thật.</div>
+ </div>
+ <div class="card"><h3>Nhân viên kỹ thuật</h3>
+  <div class="asset"><span>NV-01 · Khu an toàn</span><span class="ok">● An toàn</span><button data-worker="0">Chọn</button></div>
+  <div class="asset"><span>NV-02 · Gần WT-1</span><span class="warn">● Có nguy cơ</span><button data-worker="1">Chọn</button></div>
+  <div class="asset"><span>NV-03 · Gần WT-2</span><span class="risk">● Cực kỳ nguy hiểm</span><button data-worker="2">Chọn</button></div>
+  <div class="small">Mức độ rủi ro minh họa, cần người phụ trách xác minh trước hành động thực tế.</div>
+ </div>
+ <div class="card"><h3>Dữ liệu quét mô phỏng</h3><div id="autoProgress" class="small" style="margin-bottom:7px">Drone chưa chạy quy trình quét tự động.</div><div id="records">Chưa có bản ghi.</div><div class="grid2" style="margin-top:8px"><button id="export">Xuất JSON</button><button id="clear" class="danger">Xóa bản ghi</button></div><div class="small" style="margin-top:6px">Drone tự động quét 9 cánh quạt + 3 nhân viên, tự ghi nhận và tự xuất JSON. Bản ghi lưu trên trình duyệt.</div></div>
+ <div class="card"><h3>Nhật ký hệ thống</h3><div class="log" id="log"></div></div>
+</aside>
+</main>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+
+const $=id=>document.getElementById(id), viewport=$('viewport');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x91c6dc); scene.fog=new THREE.Fog(0x91c6dc,65,145);
+const camera=new THREE.PerspectiveCamera(48,1,.1,400);camera.position.set(31,26,36);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;viewport.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,5,0);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.48;controls.minDistance=9;controls.maxDistance=95;
+scene.add(new THREE.HemisphereLight(0xd9f1ff,0x506247,1.65));
+const sun=new THREE.DirectionalLight(0xfff2d5,2.25);sun.position.set(-24,42,24);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-55;sun.shadow.camera.right=55;sun.shadow.camera.top=55;sun.shadow.camera.bottom=-55;scene.add(sun);
+const fill=new THREE.DirectionalLight(0x79bde8,.55);fill.position.set(25,18,-30);scene.add(fill);
+const world=new THREE.Group();scene.add(world);
+const mats={
+ white:new THREE.MeshStandardMaterial({color:0xe9f0f4,roughness:.55}),
+ tower:new THREE.MeshStandardMaterial({color:0xcbd7dc,roughness:.7}),
+ dark:new THREE.MeshStandardMaterial({color:0x263a4d,metalness:.35,roughness:.5}),
+ cyan:new THREE.MeshStandardMaterial({color:0x40d9e9,emissive:0x0a4d5b,roughness:.35}),
+ green:new THREE.MeshStandardMaterial({color:0x3e8050,roughness:1}),
+ leaf:new THREE.MeshStandardMaterial({color:0x287348,roughness:1}),
+ sand:new THREE.MeshStandardMaterial({color:0xb8a67e,roughness:1}),
+ red:new THREE.MeshStandardMaterial({color:0xf15a43,emissive:0x401008}),
+ skin:new THREE.MeshStandardMaterial({color:0xc9926f}),
+ yellow:new THREE.MeshStandardMaterial({color:0xffca4b})
+};
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(150,150),mats.green);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;world.add(ground);
+let turbines=[],workers=[],trees=[],waves=null,windStreaks=[],rain=null,smokeSystems=[],fireLights=[],routeLine=null,routeDots=[],routePoints=[],routeSelecting=false,routeStep=0,drone=null,selected=null;
+let droneStatus='Chạm đất',moving=false,paused=false,autonomous=false,moveFrom=null,moveTo=null,moveT=0,home=new THREE.Vector3(-20,.35,12),finalTarget=null,flashTimer=0;
+let autoScanRunning=false,autoScanQueue=[],autoScanIndex=0,autoScanStage='idle';
+let fpvMode=false,battery=100,flightSeconds=1500,windAngle=250,fpvFocusTarget=null;
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2(),clock=new THREE.Clock();
+function mat(color,rough=.8,metal=0){return new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});}
+function mesh(geo,material,parent,pos){const o=new THREE.Mesh(geo,material);if(pos)o.position.set(...pos);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
+function addTree(x,z,scale=1){const g=new THREE.Group();mesh(new THREE.CylinderGeometry(.13*scale,.2*scale,1.3*scale,7),mat(0x735039),g,[0,.65*scale,0]);for(let i=0;i<3;i++){const crown=mesh(new THREE.ConeGeometry((1.05-i*.12)*scale,2.25*scale,8),mat(i%2?0x286a40:0x347e49),g,[0,(1.9+i*.72)*scale,0]);crown.rotation.y=i*.5;}g.position.set(x,0,z);world.add(g);trees.push(g);}
+function makeCrack(parent){const points=[new THREE.Vector3(-.06,0,0),new THREE.Vector3(.02,.28,.012),new THREE.Vector3(-.03,.53,.02),new THREE.Vector3(.08,.78,.02),new THREE.Vector3(.02,1.08,.02)];const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:0x20252a,linewidth:2}));line.position.set(.05,3.15,.14);parent.add(line);}
+function addTurbine(x,z,id,fault){
+ const root=new THREE.Group(), tower=mesh(new THREE.CylinderGeometry(.31,.62,12,20),mats.tower,root,[0,6,0]);
+ const base=mesh(new THREE.CylinderGeometry(.9,1.15,.35,24),mat(0x87949b),root,[0,.18,0]);
+ const nacelle=mesh(new THREE.BoxGeometry(2.5,1.1,1.25),mats.white,root,[0,12.25,0]);
+ const nose=mesh(new THREE.CylinderGeometry(.42,.42,.55,16),mats.dark,root,[0,12.25,.88]);nose.rotation.x=Math.PI/2;
+ const hub=new THREE.Group();hub.position.set(0,12.25,1.22);root.add(hub);mesh(new THREE.SphereGeometry(.5,16,12),mats.white,hub,[0,0,0]);
+ const bladeMat=mats.white;
+ for(let i=0;i<3;i++){const blade=new THREE.Group();blade.rotation.z=i*Math.PI*2/3;blade.userData={kind:'blade',id:id+'-B'+(i+1),turbineId:id,bladeNumber:i+1};hub.add(blade);
+   const b=mesh(new THREE.BoxGeometry(.34,5.8,.16),bladeMat,blade,[0,3.1,0]);b.rotation.z=-.035;
+   const tip=mesh(new THREE.ConeGeometry(.18,.85,8),bladeMat,blade,[0,6.15,0]);tip.rotation.z=Math.PI;
+   if(fault==='crack'&&i===1)makeCrack(blade);
+ }
+ const marker=mesh(new THREE.SphereGeometry(.13,12,8),mat(0xff5c55),root,[0,13.2,0]);
+ const info={id,fault,root,hub,nacelle,marker,base};root.position.set(x,0,z);root.userData={kind:'turbine',id};
+ if(fault==='fire'){
+  const fire=new THREE.Group();root.add(fire);
+  for(let i=0;i<5;i++){const f=mesh(new THREE.ConeGeometry(.38+Math.random()*.22,1.5+Math.random(),8),new THREE.MeshBasicMaterial({color:i%2?0xffa21a:0xff4d16,transparent:true,opacity:.86}),fire,[(Math.random()-.5)*.8,13+Math.random()*.55,(Math.random()-.5)*.55]);f.userData.phase=Math.random()*6;}
+  info.fire=fire;
+  const light=new THREE.PointLight(0xff5b1a,3,18);light.position.set(0,14,0);root.add(light);fireLights.push(light);
+  const smoke=new THREE.Group();root.add(smoke);
+  for(let i=0;i<18;i++){const s=mesh(new THREE.SphereGeometry(.35+Math.random()*.32,8,7),new THREE.MeshBasicMaterial({color:0x555d66,transparent:true,opacity:.28}),smoke,[(Math.random()-.5)*1.2,14+Math.random()*5,(Math.random()-.5)*.7]);s.userData={baseY:s.position.y,phase:Math.random()*6};}
+  info.smoke=smoke;smokeSystems.push(smoke);
+ }
+ if(fault==='vibration'){const rings=[];for(let i=0;i<3;i++){const r=mesh(new THREE.TorusGeometry(.8+i*.28,.035,6,32),new THREE.MeshBasicMaterial({color:0xffc34d,transparent:true,opacity:.7}),root,[0,12.3+i*.25,0]);r.rotation.x=Math.PI/2;r.userData.phase=i; rings.push(r);}info.rings=rings;}
+ world.add(root);turbines.push(info);return info;
+}
+function makePerson(x,z,id,riskColor){const g=new THREE.Group(),shirt=mat(riskColor),pants=mat(0x263c55),helmet=mats.yellow;
+ const torso=mesh(new THREE.CapsuleGeometry(.34,.68,4,8),shirt,g,[0,1.35,0]);
+ const head=mesh(new THREE.SphereGeometry(.24,14,12),mats.skin,g,[0,2.08,0]);
+ mesh(new THREE.SphereGeometry(.28,14,8,0,Math.PI*2,0,Math.PI/2),helmet,g,[0,2.23,0]);
+ const armL=mesh(new THREE.CapsuleGeometry(.105,.58,3,7),shirt,g,[-.43,1.42,0]);armL.rotation.z=-.24;
+ const armR=mesh(new THREE.CapsuleGeometry(.105,.58,3,7),shirt,g,[.43,1.42,0]);armR.rotation.z=.24;
+ const legL=mesh(new THREE.CapsuleGeometry(.13,.65,3,7),pants,g,[-.17,.55,0]);legL.rotation.z=-.06;
+ const legR=mesh(new THREE.CapsuleGeometry(.13,.65,3,7),pants,g,[.17,.55,0]);legR.rotation.z=.06;
+ const vest=mesh(new THREE.BoxGeometry(.58,.55,.06),mat(0xf3c84c,.7),g,[0,1.42,.31]);
+ const beacon=mesh(new THREE.SphereGeometry(.12,10,8),mat(0x42e2d1),g,[0,2.55,0]);
+ g.position.set(x,0,z);g.userData={kind:'worker',id};world.add(g);
+ const w={id,group:g,beacon,armL,armR,legL,legR,risk:riskColor};workers.push(w);return w;
+}
+function makeDrone(){const g=new THREE.Group();mesh(new THREE.BoxGeometry(1.35,.3,.9),mats.dark,g,[0,0,0]);mesh(new THREE.SphereGeometry(.2,12,8),mats.cyan,g,[0,-.05,.53]);
+ const rotors=[];for(const [x,z] of [[-.88,-.62],[.88,-.62],[-.88,.62],[.88,.62]]){const arm=mesh(new THREE.BoxGeometry(1.05,.09,.1),mat(0x354d63,.45,.4),g,[x*.48,.02,z*.48]);const motor=mesh(new THREE.CylinderGeometry(.13,.13,.18,12),mats.dark,g,[x,0,z]);const rotor=new THREE.Group();rotor.position.set(x,.14,z);g.add(rotor);mesh(new THREE.BoxGeometry(.95,.025,.1),mats.cyan,rotor,[0,0,0]);mesh(new THREE.BoxGeometry(.1,.025,.95),mats.cyan,rotor,[0,0,0]);rotors.push(rotor);}
+ const leg1=mesh(new THREE.CylinderGeometry(.035,.035,.38,7),mats.dark,g,[-.48,-.29,-.28]);const leg2=mesh(new THREE.CylinderGeometry(.035,.035,.38,7),mats.dark,g,[.48,-.29,-.28]);
+ const cam=mesh(new THREE.SphereGeometry(.16,12,10),mat(0x101820,.2,.4),g,[0,-.12,.68]);g.position.copy(home);g.userData={kind:'drone',id:'DR-01'};world.add(g);return {group:g,rotors,cam};}
+function addWind(){windStreaks=[];for(let i=0;i<32;i++){const g=new THREE.Group();const len=1.2+Math.random()*2.4;const line=mesh(new THREE.CylinderGeometry(.018,.018,len,5),new THREE.MeshBasicMaterial({color:0xd8f8ff,transparent:true,opacity:.48}),g,[0,0,0]);line.rotation.z=Math.PI/2;g.position.set(-48+Math.random()*96,2+Math.random()*16,-42+Math.random()*84);g.userData={speed:.6+Math.random()*1.2};world.add(g);windStreaks.push(g);}}
+function buildWorld(mode){
+ battery=100;flightSeconds=1500;updateBatteryUI?.();
+ while(world.children.length>1){const o=world.children.pop();if(o.geometry)o.geometry.dispose();}waves=null;rain=null;
+ turbines=[];workers=[];trees=[];smokeSystems=[];fireLights=[];windStreaks=[];routeLine=null;routeDots=[];routePoints=[];selected=null;
+ const sea=mode==='offshore';ground.material=sea?mat(0x176d91,.45):mat(0x548a50,1);
+ scene.background.set(sea?0x79b8d0:0x91c6dc);scene.fog.color.copy(scene.background);scene.fog.near=$('fog').checked?9:65;scene.fog.far=$('fog').checked?48:145;
+ if(sea){
+  // Ocean grid and moving wave mesh
+  const geo=new THREE.PlaneGeometry(150,150,90,90);const waterMat=new THREE.MeshStandardMaterial({color:0x126b91,roughness:.34,metalness:.12,transparent:true,opacity:.97,wireframe:false});
+  waves=new THREE.Mesh(geo,waterMat);waves.rotation.x=-Math.PI/2;waves.position.y=.08;waves.userData.base=geo.attributes.position.array.slice();world.add(waves);
+  // shallow coastal sandbar / island and service pier
+  const island=mesh(new THREE.CylinderGeometry(8,9,.7,48),mats.sand,world,[-29,.05,23]);
+  for(let i=0;i<6;i++){const rock=mesh(new THREE.DodecahedronGeometry(.7+Math.random()*.8),mat(0x777d76),world,[-35+Math.random()*12,.5,-4+Math.random()*40]);}
+  const pier=mesh(new THREE.BoxGeometry(16,.5,1.6),mat(0x777f83),world,[-19,.4,10]);pier.rotation.y=.4;
+  for(let i=0;i<18;i++){const x=-46+Math.random()*92,z=-46+Math.random()*92;const foam=mesh(new THREE.RingGeometry(.3,.55,12),new THREE.MeshBasicMaterial({color:0x9ee6ee,transparent:true,opacity:.22,side:THREE.DoubleSide}),world,[x,.08,z]);foam.rotation.x=-Math.PI/2;foam.userData.phase=Math.random()*8;}
+ }else{
+  for(let i=0;i<85;i++){const x=-58+Math.random()*116,z=-55+Math.random()*110;if(Math.abs(x)<19&&z<0)continue;addTree(x,z,.65+Math.random()*.65);}
+  // rolling hills
+  for(let i=0;i<11;i++){const hill=mesh(new THREE.SphereGeometry(1,16,12),mat(i%2?0x588b50:0x648f55),world,[-58+i*11,-.7,-45-Math.random()*8]);hill.scale.set(8+Math.random()*8,2+Math.random()*2,7);}
+  // service road
+  const road=mesh(new THREE.PlaneGeometry(100,5),mat(0x666d70),world,[0,.025,22]);road.rotation.x=-Math.PI/2;
+ }
+ addTurbine(-15,-8,'WT-1','crack');addTurbine(0,-12,'WT-2','fire');addTurbine(16,-7,'WT-3','vibration');
+ makePerson(-9,8,'NV-01',0x268b7e);makePerson(5,8,'NV-02',0xd98c32);makePerson(12,11,'NV-03',0xb9434e);
+ drone=makeDrone();home.copy(drone.group.position);addWind();
+ $('sceneTitle').textContent=sea?'WINDGUARD / OFFSHORE VIETNAM':'WINDGUARD / ONSHORE';
+ $('sceneSubtitle').textContent=sea?'Mô phỏng trang trại điện gió ngoài khơi Việt Nam':'Trang trại điện gió trên đất liền';
+ $('gpsHud').textContent=sea?'GPS mô phỏng · 9.20°N, 105.70°E':'GPS mô phỏng · 10.80°N, 106.65°E';
+ $('routeInfo').textContent='Tuyến bay: chưa thiết lập.';setDroneState('Chạm đất');showSelection(null);
+ camera.position.set(sea?34:31,26,36);controls.target.set(0,5,0);controls.update();populateTargetOptions();
+}
+function populateTargetOptions(){
+ const sel=$('targetSelect');if(!sel)return;
+ const previous=sel.value;sel.innerHTML='<option value="">-- Chọn cánh tuabin hoặc nhân viên --</option>';
+ turbines.forEach(t=>{for(let n=1;n<=3;n++){const o=document.createElement('option');o.value='blade|'+t.id+'|'+n;o.textContent=t.id+' · Cánh quạt '+n;sel.appendChild(o);}});
+ workers.forEach(w=>{const o=document.createElement('option');o.value='worker|'+w.id;o.textContent=w.id+' · Nhân viên kỹ thuật';sel.appendChild(o);});
+ if([...sel.options].some(o=>o.value===previous))sel.value=previous;
+}
+$('targetSelect').onchange=()=>{
+ const v=$('targetSelect').value;if(!v)return;
+ const p=v.split('|');
+ if(p[0]==='worker')showSelection({kind:'worker',id:p[1]});
+ if(p[0]==='blade')showSelection({kind:'blade',id:p[1]+'-B'+p[2],turbineId:p[1],bladeNumber:Number(p[2])});
+};
+function setDroneState(s){droneStatus=s;$('droneHud').textContent='DRONE · '+s.toUpperCase();$('droneState').textContent=s;$('droneState').className=(s==='Bay'||s==='Đang quét')?'ok':'warn';}
+function log(msg){const d=document.createElement('div');d.textContent=new Date().toLocaleTimeString('vi-VN')+' · '+msg;$('log').prepend(d);}
+function getTargetFocusPoint(obj){
+ if(!obj)return null;
+ if(obj.kind==='worker'){const w=workers.find(x=>x.id===obj.id);if(!w)return null;return w.group.localToWorld(new THREE.Vector3(0,1.65,0));}
+ if(obj.kind==='blade'){const t=turbines.find(x=>x.id===obj.turbineId);if(!t)return null;t.hub.updateMatrixWorld(true);const blade=t.hub.children.find(c=>c.userData&&c.userData.kind==='blade'&&c.userData.id===obj.id);if(blade)return blade.localToWorld(new THREE.Vector3(0,4.2,0));return t.root.localToWorld(new THREE.Vector3(0,12.5,0));}
+ if(obj.kind==='turbine'){const t=turbines.find(x=>x.id===obj.id);if(!t)return null;return t.root.localToWorld(new THREE.Vector3(0,t.fault==='fire'?13.8:10.5,0));}
+ if(obj.kind==='drone')return drone?drone.group.position.clone():null;
+ return null;
+}
+function setFPVFocus(obj){fpvFocusTarget=obj?getTargetFocusPoint(obj):null;}
+function showSelection(obj){selected=obj;setFPVFocus(obj);if(!obj){$('selection').innerHTML='<b>Chưa chọn</b><div class="small">Click tuabin, nhân viên hoặc drone trong thế giới 3D.</div>';return;}
+ let html='';if(obj.kind==='turbine'){const t=turbines.find(x=>x.id===obj.id);const fault={crack:'Vết nứt trên cánh',fire:'Cháy tại khu vực đỉnh tuabin',vibration:'Rung động bất thường'}[t.fault];html=`<b>${t.id}</b><div class="small">Loại: Tuabin gió</div><div style="margin-top:6px">Tình trạng: <b class="${t.fault==='fire'?'risk':'warn'}">${fault}</b></div><div class="small">Vị trí mô phỏng: X ${t.root.position.x.toFixed(1)} · Z ${t.root.position.z.toFixed(1)}</div>`;}
+ if(obj.kind==='blade'){const t=turbines.find(x=>x.id===obj.turbineId);const fault=t?.fault==='crack'&&obj.bladeNumber===2?'Vết nứt mô phỏng trên cánh':'Chưa gắn lỗi riêng cho cánh này';html=`<b>${obj.id}</b><div class="small">Cánh quạt ${obj.bladeNumber} · Tuabin ${obj.turbineId}</div><div style="margin-top:6px">Tình trạng mặc định: <b class="${fault.includes('nứt')?'risk':'warn'}">${fault}</b></div><div class="small">Có thể nhập tình trạng và sự cố thực tế ở phiếu kiểm tra.</div>`;}
+ if(obj.kind==='worker'){const i=workers.findIndex(w=>w.id===obj.id);const states=['An toàn','Có nguy cơ','Cực kỳ nguy hiểm'];html=`<b>${obj.id}</b><div class="small">Nhân viên kỹ thuật</div><div style="margin-top:6px">Mức cảnh báo: <b class="${i===0?'ok':i===1?'warn':'risk'}">${states[i]}</b></div><div class="small">Vị trí mô phỏng 3D</div>`;}
+ if(obj.kind==='drone')html='<b>DR-01</b><div class="small">Drone kiểm tra · 4 cánh quạt</div><div>Trạng thái: '+droneStatus+'</div>';
+ $('selection').innerHTML=html;}
+function addRouteDot(p,color){const dot=mesh(new THREE.SphereGeometry(.32,14,10),new THREE.MeshBasicMaterial({color}),world,[p.x,.22,p.z]);routeDots.push(dot);}
+function clearRoute(){if(routeLine){world.remove(routeLine);routeLine=null;}routeDots.forEach(d=>world.remove(d));routeDots=[];routePoints=[];}
+function drawRoute(){if(routeLine)world.remove(routeLine);const pts=[routePoints[0].clone().setY(1.1),routePoints[1].clone().setY(1.1)];const curve=new THREE.CatmullRomCurve3(pts);routeLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(50)),new THREE.LineDashedMaterial({color:0x39e5f2,dashSize:1.1,gapSize:.48,linewidth:2}));routeLine.computeLineDistances();world.add(routeLine);addRouteDot(routePoints[0],0x49e59b);addRouteDot(routePoints[1],0xffc857);$('routeInfo').textContent=`Điểm đầu (${pts[0].x.toFixed(1)}, ${pts[0].z.toFixed(1)}) → Điểm cuối (${pts[1].x.toFixed(1)}, ${pts[1].z.toFixed(1)})`;}
+function beginMove(dest,status='Bay đến mục tiêu'){if(!drone)return;moveFrom=drone.group.position.clone();moveTo=dest.clone();moveT=0;moving=true;paused=false;setDroneState(status);}
+function startRoute(){if(routePoints.length!==2){alert('Hãy chọn đủ điểm đầu và điểm cuối trước.');return;}const start=routePoints[0].clone();start.y=6;finalTarget=routePoints[1].clone();finalTarget.y=6;beginMove(start,'Bay đến điểm đầu');log('Drone bắt đầu bay theo tuyến đã chọn.');}
+function raycastClick(e){const r=renderer.domElement.getBoundingClientRect();mouse.x=((e.clientX-r.left)/r.width)*2-1;mouse.y=-((e.clientY-r.top)/r.height)*2+1;ray.setFromCamera(mouse,camera);if(routeSelecting){const hit=ray.intersectObject(ground)[0];if(!hit)return;const p=hit.point.clone();if(routeStep===0){clearRoute();routePoints=[p];routeStep=1;$('hint').textContent='Đã chọn điểm đầu. Click thêm một vị trí để chọn điểm cuối.';}else{routePoints.push(p);routeStep=0;routeSelecting=false;$('routeMode').classList.remove('active');$('routeMode').textContent='＋ Chọn tuyến drone';drawRoute();$('hint').textContent='Đã tạo tuyến. Nhấn Cất cánh để drone bay qua điểm đầu rồi đến điểm cuối.';log('Đã thiết lập tuyến bay hai điểm.');}return;}
+ const hits=ray.intersectObjects(world.children,true);for(const h of hits){let o=h.object;while(o&& !o.userData.kind)o=o.parent;if(o?.userData.kind){showSelection(o.userData);controls.target.copy(h.point);return;}}}
+renderer.domElement.addEventListener('pointerdown',raycastClick);
+$('routeMode').onclick=()=>{routeSelecting=true;routeStep=0;clearRoute();$('routeMode').classList.add('active');$('hint').textContent='Click điểm đầu trên mặt đất, sau đó click điểm cuối. Kéo chuột để xoay camera khi không chọn tuyến.';};
+$('takeoff').onclick=()=>{if(droneStatus==='Chạm đất'||droneStatus==='Hạ cánh'){if(routePoints.length===2)startRoute();else beginMove(new THREE.Vector3(drone.group.position.x,6,drone.group.position.z),'Cất cánh');log('Drone cất cánh.');}else if(finalTarget)beginMove(finalTarget,'Bay đến mục tiêu');};
+$('pause').onclick=()=>{if(moving){paused=!paused;if(paused){moving=false;setDroneState('Dừng lại');log('Drone tạm dừng tại vị trí hiện tại.');}else if(moveTo)beginMove(moveTo,'Tiếp tục hành trình');}else if(droneStatus==='Dừng lại'&&moveTo)beginMove(moveTo,'Tiếp tục hành trình');};
+$('land').onclick=()=>{beginMove(new THREE.Vector3(drone.group.position.x,.38,drone.group.position.z),'Hạ cánh');log('Drone đang hạ cánh.');};
+$('home').onclick=()=>{finalTarget=home.clone();finalTarget.y=6;beginMove(finalTarget,'Quay về điểm xuất phát');};
+$('auto').onclick=()=>{autonomous=!autonomous;$('auto').textContent='Tự động: '+(autonomous?'Bật':'Tắt');$('auto').classList.toggle('active',autonomous);log('Chế độ tự động '+(autonomous?'bật':'tắt')+'.');if(autonomous){if(routePoints.length===2)startRoute();else beginMove(new THREE.Vector3(0,7,0),'Tự động vận hành');}};
+$('speed').oninput=e=>$('speedVal').textContent=e.target.value;
+$('viewMode').onclick=()=>{fpvMode=!fpvMode;controls.enabled=!fpvMode;$('viewMode').textContent='Góc nhìn: '+(fpvMode?'Thứ nhất (FPV)':'Thứ ba');$('hint').textContent=fpvMode?'FPV: camera gắn trên drone và tự lia vào mục tiêu đang chọn/quét (cánh tuabin hư hỏng, khu vực cháy hoặc nhân viên). Nhấn nút góc nhìn để quay lại góc thứ ba.':'Góc nhìn thứ ba: kéo để xoay, cuộn để zoom.';log('Đổi góc nhìn '+(fpvMode?'FPV':'thứ ba'));};
+$('mapMode').onchange=e=>{buildWorld(e.target.value);log('Chuyển bản đồ: '+(e.target.value==='offshore'?'Offshore Vietnam':'Onshore'));};
+$('reset').onclick=()=>{battery=100;flightSeconds=1500;fpvMode=false;controls.enabled=true;$('viewMode').textContent='Góc nhìn: Thứ ba';updateBatteryUI();autoScanRunning=false;autoScanStage='idle';$('autoScan').disabled=false;$('autoScan').textContent='▶ Bắt đầu quét tự động';buildWorld($('mapMode').value);log('Đã đặt lại thế giới 3D.');};
+$('wind').oninput=e=>{$('windVal').textContent=e.target.value+' m/s';updateWeatherLabel();};
+$('windDir').oninput=e=>{windAngle=Number(e.target.value);$('windDirVal').textContent=windAngle+'°';updateWeatherLabel();};
+function updateWeatherLabel(){const conditions=[];if($('rain').checked)conditions.push('Mưa');if($('storm').checked)conditions.push('Bão');if($('fog').checked)conditions.push('Sương mù');if(!conditions.length)conditions.push('Trời quang');$('weatherHud').textContent='Gió '+$('wind').value+' m/s · '+windAngle+'° · '+conditions.join(' / ');}
+function createRain(){if(rain)world.remove(rain);const count=1200,arr=new Float32Array(count*3);for(let i=0;i<count;i++){arr[i*3]=(Math.random()-.5)*100;arr[i*3+1]=Math.random()*32;arr[i*3+2]=(Math.random()-.5)*100;}const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(arr,3));rain=new THREE.Points(geo,new THREE.PointsMaterial({color:0xc8eaff,size:.12,transparent:true,opacity:.75}));world.add(rain);}
+$('rain').onchange=()=>{if($('rain').checked)createRain();else if(rain){world.remove(rain);rain=null;}updateWeatherLabel();log('Mưa 3D '+($('rain').checked?'bật':'tắt'));};
+$('storm').onchange=()=>{updateWeatherLabel();log('Chế độ bão '+($('storm').checked?'bật':'tắt'));};
+$('fog').onchange=()=>{scene.fog.near=$('fog').checked?9:65;scene.fog.far=$('fog').checked?48:145;updateWeatherLabel();log('Sương mù '+($('fog').checked?'bật':'tắt'));};
+$('night').onchange=()=>{sun.intensity=$('night').checked?.35:2.25;fill.intensity=$('night').checked?.18:.55;scene.background.set($('night').checked?0x071426:($('mapMode').value==='offshore'?0x79b8d0:0x91c6dc));log('Chế độ '+($('night').checked?'ban đêm':'ban ngày'));};
+function makeAutoScanQueue(){
+ const queue=[];
+ turbines.forEach(t=>{
+  t.hub.updateMatrixWorld(true);
+  t.hub.children.filter(c=>c.userData&&c.userData.kind==='blade').forEach(blade=>{
+   const p=new THREE.Vector3();blade.getWorldPosition(p);
+   queue.push({kind:'blade',id:blade.userData.id,turbineId:t.id,bladeNumber:blade.userData.bladeNumber,fault:t.fault,position:new THREE.Vector3(p.x+2,7,p.z+3)});
+  });
+ });
+ workers.forEach(w=>queue.push({kind:'worker',id:w.id,risk:w.id==='NV-01'?'An toàn':w.id==='NV-02'?'Có nguy cơ':'Cực kỳ nguy hiểm',position:new THREE.Vector3(w.group.position.x+2,6,w.group.position.z+2)}));
+ return queue;
+}
+function autoFinding(target){
+ if(target.kind==='worker'){
+  if(target.id==='NV-01')return {condition:'An toàn',incident:'Không phát hiện tình huống nguy hiểm',severity:'Thấp',description:'Quan sát mô phỏng: nhân viên ở khu vực an toàn, không có dấu hiệu cần cứu trợ.'};
+  if(target.id==='NV-02')return {condition:'Có nguy cơ',incident:'Nhân viên ở gần khu vực kiểm tra tuabin',severity:'Cao',description:'Cảnh báo mô phỏng: NV-02 ở gần khu vực có nguy cơ. Khuyến nghị người giám sát xác minh và giữ khoảng cách an toàn.'};
+  return {condition:'Cực kỳ nguy hiểm',incident:'Nhân viên trong vùng nguy hiểm gần sự cố tuabin',severity:'Khẩn cấp',description:'Cảnh báo mô phỏng: NV-03 ở vùng nguy hiểm. Cần người phụ trách xác minh và triển khai quy trình cứu trợ an toàn.'};
+ }
+ if(target.fault==='crack'&&target.bladeNumber===2)return {condition:'Hư hỏng',incident:'Phát hiện vết nứt trên cánh quạt',severity:'Cao',description:'Quét mô phỏng ghi nhận vết nứt trên cánh số 2 của WT-1. Cần kiểm tra kỹ thuật trực tiếp.'};
+ if(target.fault==='fire')return {condition:'Nguy hiểm',incident:'Phát hiện cháy/khói tại cụm nacelle gần rotor',severity:'Nghiêm trọng',description:'Cảnh báo mô phỏng cháy và khói ở phần đỉnh WT-2; ghi nhận trong lượt quét các cánh rotor. Cần cô lập khu vực và xác minh bởi đội ứng cứu.'};
+ if(target.fault==='vibration')return {condition:'Có dấu hiệu bất thường',incident:'Rung động bất thường tại cụm rotor',severity:'Cao',description:'Hiệu ứng rung mô phỏng được phát hiện tại WT-3 trong lượt kiểm tra cánh quạt. Cần đo rung thực tế để xác nhận.'};
+ return {condition:'Bình thường',incident:'Chưa phát hiện lỗi mô phỏng trên cánh quạt',severity:'Thấp',description:'Không có lỗi được gán trong kịch bản mô phỏng cho cánh quạt này.'};
+}
+function addAutoScanRecord(target){
+ const finding=autoFinding(target),now=new Date();
+ const record={id:'WG-AUTO-'+now.getTime()+'-'+(autoScanIndex+1),time:now.toISOString(),map:$('mapMode').value,object:target.id,kind:target.kind,turbine:target.turbineId||null,bladeNumber:target.bladeNumber||null,condition:finding.condition,incident:finding.incident,severity:finding.severity,description:finding.description,status:'Tự động ghi nhận bởi drone mô phỏng',scanMode:'AUTONOMOUS',droneId:'DR-01',detectionMethod:'Kịch bản lỗi và trạng thái nhân viên được định nghĩa sẵn trong mô phỏng; không phải AI thị giác/cảm biến thật',simulation:true};
+ const records=JSON.parse(localStorage.getItem('wg_a3d_records')||'[]');records.unshift(record);localStorage.setItem('wg_a3d_records',JSON.stringify(records));renderRecords();
+ log('Drone tự quét '+target.id+': '+finding.incident+' ('+finding.severity+').');
+ $('autoProgress').textContent='Đã quét '+(autoScanIndex+1)+'/'+autoScanQueue.length+' đối tượng · '+target.id+' · '+finding.condition;
+}
+function downloadInspectionJSON(auto=false){
+ const records=JSON.parse(localStorage.getItem('wg_a3d_records')||'[]');
+ if(!records.length){if(!auto)alert('Chưa có dữ liệu quét để xuất.');return;}
+ const payload={project:'WindGuard AI',exportedAt:new Date().toISOString(),exportMode:auto?'AUTONOMOUS_DRONE_SCAN':'MANUAL_EXPORT',recordCount:records.length,records};
+ const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=url;a.download='WindGuard_AI_Drone_Report_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+ log((auto?'Tự động xuất':'Đã xuất')+' báo cáo JSON gồm '+records.length+' bản ghi.');
+}
+function finishAutoScan(){autoScanRunning=false;autoScanStage='idle';setDroneState('Chạm đất');$('autoScan').disabled=false;$('autoScan').textContent='▶ Bắt đầu quét tự động';$('autoProgress').textContent='Hoàn tất: đã quét '+autoScanQueue.length+' đối tượng, hạ cánh và tạo báo cáo JSON.';$('hint').textContent='Quy trình tự động hoàn tất. Báo cáo JSON đã được gửi tới thư mục tải xuống của trình duyệt.';downloadInspectionJSON(true);}
+function handleAutoScanArrival(){
+ if(!autoScanRunning)return;
+ if(autoScanStage==='takeoff'){autoScanStage='scanning';const first=autoScanQueue[0];const firstObj=first.kind==='worker'?{kind:'worker',id:first.id}:{kind:'blade',id:first.id,turbineId:first.turbineId,bladeNumber:first.bladeNumber};showSelection(firstObj);setDroneState('Đang quét '+first.id);beginMove(first.position,'Bay đến '+first.id);return;}
+ if(autoScanStage==='scanning'){
+  const target=autoScanQueue[autoScanIndex];if(target){const targetObj=target.kind==='worker'?{kind:'worker',id:target.id}:{kind:'blade',id:target.id,turbineId:target.turbineId,bladeNumber:target.bladeNumber};showSelection(targetObj);addAutoScanRecord(target);}autoScanIndex++;
+  if(autoScanIndex<autoScanQueue.length){setTimeout(()=>{if(!autoScanRunning)return;const next=autoScanQueue[autoScanIndex];const nextObj=next.kind==='worker'?{kind:'worker',id:next.id}:{kind:'blade',id:next.id,turbineId:next.turbineId,bladeNumber:next.bladeNumber};showSelection(nextObj);setDroneState('Đang quét '+next.id);beginMove(next.position,'Bay đến '+next.id);},500);}
+  else{autoScanStage='returning';const p=home.clone();p.y=6;setDroneState('Trở về điểm xuất phát');beginMove(p,'Trở về điểm xuất phát');}
+ }else if(autoScanStage==='returning'){
+  autoScanStage='landing';const p=home.clone();p.y=.38;beginMove(p,'Tự động hạ cánh');
+ }else if(autoScanStage==='landing')finishAutoScan();
+}
+function startAutoScan(){
+ if(autoScanRunning){alert('Drone đang thực hiện quy trình quét tự động.');return;}
+ if(moving){alert('Hãy dừng hoặc kết thúc hành trình hiện tại trước khi bắt đầu quét tự động.');return;}
+ autoScanQueue=makeAutoScanQueue();autoScanIndex=0;autoScanRunning=true;autoScanStage='scanning';finalTarget=null;
+ $('autoScan').disabled=true;$('autoScan').textContent='⏳ Drone đang quét...';
+ $('autoProgress').textContent='Đang chuẩn bị quét '+autoScanQueue.length+' đối tượng: 9 cánh quạt và 3 nhân viên.';
+ log('Bắt đầu quy trình drone tự động: cất cánh → quét → ghi nhận → quay về → hạ cánh → xuất JSON.');
+ const first=autoScanQueue[0];setDroneState('Cất cánh');beginMove(new THREE.Vector3(drone.group.position.x,6,drone.group.position.z),'Cất cánh');
+ // Sau khi cất cánh, chuyển drone đến đối tượng đầu tiên.
+ autoScanStage='takeoff';
+}
+function saveInspectionRecord(){
+ if(autoScanRunning){alert('Drone đang tự động quét; vui lòng chờ quy trình hoàn tất.');return;}
+ const obj=selected;
+ if(!obj||!['turbine','blade','worker'].includes(obj.kind)){alert('Hãy chọn một cánh quạt hoặc nhân viên lao động trước khi ghi nhận.');return;}
+ const now=new Date();
+ const record={
+  id:'WG-'+now.getTime(),time:now.toISOString(),map:$('mapMode').value,
+  object:obj.id,kind:obj.kind,
+  turbine:obj.kind==='blade'?obj.turbineId:(obj.kind==='turbine'?obj.id:null),
+  bladeNumber:obj.kind==='blade'?obj.bladeNumber:null,
+  condition:$('conditionInput').value,
+  incident:$('incidentInput').value,
+  severity:$('severityInput').value,
+  description:$('notesInput').value.trim(),
+  status:'Đã ghi nhận',simulation:true,
+  dataSource:'Người dùng nhập liệu trong giao diện WindGuard AI',
+  note:'Bản ghi mô phỏng; chưa phải kết quả phân tích AI hoặc cảm biến thật.'
+ };
+ const records=JSON.parse(localStorage.getItem('wg_a3d_records')||'[]');
+ records.unshift(record);localStorage.setItem('wg_a3d_records',JSON.stringify(records));
+ renderRecords();log('Đã ghi nhận '+obj.id+' · '+record.condition+' · '+record.incident);
+ $('hint').textContent='Đã ghi nhận dữ liệu đầu vào cho '+obj.id+'. Có thể xuất JSON để lưu về máy.';
+}
+$('saveInspection').onclick=saveInspectionRecord;
+$('scan').onclick=saveInspectionRecord;
+$('autoScan').onclick=startAutoScan;
+function renderRecords(){const a=JSON.parse(localStorage.getItem('wg_a3d_records')||'[]');$('records').innerHTML=a.length?a.slice(0,7).map(r=>`<div class="record"><b>${r.id}</b><br>${r.object} · ${r.kind}<br>${r.condition||'—'} · ${r.incident||'—'}<br><span class="small">Mức độ: ${r.severity||'—'} · ${new Date(r.time).toLocaleString('vi-VN')}</span></div>`).join(''):'Chưa có bản ghi.';}
+$('export').onclick=()=>downloadInspectionJSON(false);
+$('clear').onclick=()=>{if(confirm('Xóa tất cả bản ghi quét?')){localStorage.removeItem('wg_a3d_records');renderRecords();log('Đã xóa bản ghi.');}};
+document.querySelectorAll('[data-worker]').forEach(b=>b.onclick=()=>showSelection({kind:'worker',id:workers[Number(b.dataset.worker)].id}));
+function updateBatteryUI(){const pct=Math.max(0,battery);$('batteryVal').textContent=pct.toFixed(1)+'%';$('batteryBar').style.width=pct+'%';$('batteryBar').style.background=pct<20?'#ff647c':pct<40?'#ffc45b':'#49d69a';const m=Math.floor(flightSeconds/60),ss=Math.floor(flightSeconds%60);$('runtimeVal').textContent=String(m).padStart(2,'0')+':'+String(ss).padStart(2,'0');}
+function resize(){const w=viewport.clientWidth,h=viewport.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);}
+window.addEventListener('resize',resize);buildWorld('onshore');resize();renderRecords();updateWeatherLabel();updateBatteryUI();log('WindGuard AI A3D đã khởi động.');
+function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04),t=clock.elapsedTime;controls.update();
+ turbines.forEach((a,i)=>{a.hub.rotation.z+=dt*(a.fault==='vibration'?.28:.16)*(Number($('wind').value)/8);if(a.fire){a.fire.children.forEach(f=>{f.position.y=13.2+Math.sin(t*5+f.userData.phase)*.35;f.scale.setScalar(.8+Math.sin(t*7+f.userData.phase)*.18);});a.smoke.children.forEach(s=>{s.position.y=s.userData.baseY+(t+s.userData.phase)%4*.45;s.material.opacity=.22+Math.sin(t+s.userData.phase)*.06;});}if(a.rings)a.rings.forEach(r=>{const k=(t*.55+r.userData.phase/3)%1;r.scale.setScalar(.8+k*.9);r.material.opacity=.65*(1-k);});});
+ workers.forEach((w,i)=>{const swing=Math.sin(t*2+i)*.12;w.armL.rotation.z=-.24+swing;w.armR.rotation.z=.24-swing;w.legL.rotation.x=Math.sin(t*1.5+i)*.035;w.legR.rotation.x=-Math.sin(t*1.5+i)*.035;w.beacon.material.color.set(i===2?0xff4b54:i===1?0xffc34d:0x42dfb0);});
+ if(drone){drone.rotors.forEach(r=>r.rotation.y+=dt*38);if(moving&&!paused){battery=Math.max(0,battery-dt*.035);flightSeconds=Math.max(0,flightSeconds-dt);}updateBatteryUI();if(fpvMode){const eye=drone.group.localToWorld(new THREE.Vector3(0,.08,.85));const forward=drone.group.localToWorld(new THREE.Vector3(0,.05,12));camera.position.copy(eye);if(fpvFocusTarget){camera.lookAt(fpvFocusTarget);}else{camera.lookAt(forward);}}if(moving&&!paused){moveT+=dt*Number($('speed').value)*.105;const k=Math.min(moveT,1);drone.group.position.lerpVectors(moveFrom,moveTo,k);drone.group.position.y+=Math.sin(k*Math.PI)*.6;drone.group.rotation.z=Math.sin(k*Math.PI)*.055;if(k>=1){moving=false;drone.group.rotation.z=0;if(drone.group.position.y<.8){drone.group.position.y=.38;setDroneState('Chạm đất');if(autoScanRunning){handleAutoScanArrival();}}else if(finalTarget&&routePoints.length===2&&Math.abs(moveTo.x-routePoints[0].x)<.2&&Math.abs(moveTo.z-routePoints[0].z)<.2){beginMove(finalTarget,'Bay đến điểm cuối');}else{setDroneState('Bay');if(autoScanRunning){handleAutoScanArrival();}else if(autonomous){setTimeout(()=>{if(autonomous){const next=new THREE.Vector3((Math.random()-.5)*25,6,(Math.random()-.5)*20);beginMove(next,'Tự động tuần tra');}},700);}}}}}
+ windStreaks.forEach(g=>{g.position.x+=dt*(.8+Number($('wind').value)*.08)*g.userData.speed;if(g.position.x>52)g.position.x=-52;});
+ if(rain){const p=rain.geometry.attributes.position,ws=Number($('wind').value)*.08,rad=windAngle*Math.PI/180,wx=Math.cos(rad)*ws,wz=Math.sin(rad)*ws;for(let i=0;i<p.count;i++){p.array[i*3]+=dt*wx;p.array[i*3+2]+=dt*wz;p.array[i*3+1]-=dt*23;if(p.array[i*3+1]<0){p.array[i*3+1]=32;p.array[i*3]=(Math.random()-.5)*100;p.array[i*3+2]=(Math.random()-.5)*100;}}p.needsUpdate=true;}
+ if(waves){const p=waves.geometry.attributes.position,base=waves.userData.base;for(let i=0;i<p.count;i++){const x=base[i*3],y=base[i*3+1];p.array[i*3+2]=Math.sin(x*.22+t*1.3)*.24+Math.cos(y*.18+t)*.16;}p.needsUpdate=true;waves.geometry.computeVertexNormals();}
+ if($('storm').checked){flashTimer-=dt;if(flashTimer<=0){flashTimer=2+Math.random()*4;sun.intensity=4.5;}else if(flashTimer<.2)sun.intensity=$('night').checked?.35:2.25;}
+ // Tán cây nghiêng nhẹ theo hướng gió, tạo phản hồi môi trường.
+ trees.forEach((tr,i)=>{tr.rotation.z=Math.sin(t*1.2+i)*Math.min(.12,Number($('wind').value)*.003);});
+ renderer.render(scene,camera);
+}
+animate();
+</script>
+</body></html>
